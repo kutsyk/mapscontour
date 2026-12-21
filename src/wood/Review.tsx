@@ -14,8 +14,10 @@ import {
 import type { Drawing } from './svg';
 import type { Layout } from './geometry';
 
-type Props = { drawing: Drawing; project: Project; layout?: Layout; change: (c: string, m: Mapping) => void };
-export function Review({ drawing: d, project: p, layout, change }: Props) {
+type Props = { drawing: Drawing; project: Project; raisedLabel?: string } & (
+  { layout: Layout; change?: never } | { layout?: undefined; change: (c: string, m: Mapping) => void }
+);
+export function Review({ drawing: d, project: p, layout, change, raisedLabel = 'Roads' }: Props) {
   const [selected, select] = useState(''),
     [zoom, setZoom] = useState(1),
     [part, setPart] = useState('Assembly');
@@ -123,7 +125,7 @@ export function Review({ drawing: d, project: p, layout, change }: Props) {
             <select aria-label="Layer preview" value={part} onChange={(e) => setPart(e.target.value)}>
               {['Assembly', ...parts, 'Top'].map((n) => (
                 <option key={n} value={n}>
-                  {n === 'Top' ? 'Combined top' : n}
+                  {n === 'Top' ? 'Combined top' : n === 'Roads' ? raisedLabel : n}
                 </option>
               ))}
             </select>
@@ -158,12 +160,13 @@ export function Review({ drawing: d, project: p, layout, change }: Props) {
           <p>Base footprint · {size || 'Empty'}</p>
           {parts.map((n) => (
             <button key={n} className="wood-row" onClick={() => setPart(n)}>
-              {n} · {layout.areas[n].length} connected pieces
+              {n === 'Roads' ? raisedLabel : n} · {layout.areas[n].length}{' '}
+              {layout.areas[n].length === 1 ? 'piece' : 'pieces'}
             </button>
           ))}
           <p>
-            Check islands, fine details and bridge support before fabrication. Frame and roads share the top
-            plane.
+            Check islands, fine details and bridge support before fabrication. Frame and raised pieces share
+            the top plane.
           </p>
           {warnings.map((w) => (
             <p className="warning" key={w}>

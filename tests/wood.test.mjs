@@ -25,6 +25,11 @@ const {
   loadProject,
   uv,
   alongFrame,
+  compose,
+  canDraft,
+  initialConstruction,
+  plywoodSettings,
+  defaultSettings,
 } = await import(
   'data:text/javascript;base64,' +
     Buffer.from((Array.isArray(result) ? result[0] : result).output[0].code).toString('base64')
@@ -106,7 +111,15 @@ test('open cuts require explicit approval, frame arcs follow corners', () => {
   ]);
 });
 test('extrusion is closed with outward winding and three mm volume', () => {
-  const mesh = solid(reconstruct(source, standard).areas.Frame, 100, 80);
+  assertClosedSolid(solid(reconstruct(source, standard).areas.Frame, 100, 80), 2150);
+});
+test('aligned water cutouts keep the land between them and matching wall edges', () => {
+  const holes = [rect(10, 10, 8, 20), rect(25, 18, 11, 12), rect(50, 25, 5, 5)];
+  const land = compound([rect(0, 0, 100, 80), ...holes], true);
+  assertClosedSolid(solid(land, 100, 80), 8000 - 160 - 132 - 25);
+});
+function assertClosedSolid(mesh, expectedArea) {
+  assert.equal(mesh.area, expectedArea);
   const edges = new Map();
   let volume = 0;
   for (let i = 0; i < mesh.positions.length; i += 9) {
@@ -122,8 +135,8 @@ test('extrusion is closed with outward winding and three mm volume', () => {
     }
   }
   assert.ok([...edges.values()].every((n) => n === 0));
-  assert.ok(Math.abs(volume - 6450) < 1e-6);
-});
+  assert.ok(Math.abs(volume - expectedArea * defaults.top) < 1e-6);
+}
 test('frame finish inverts title only and project settings round-trip', () => {
   const black = { ...defaults, black: true };
   assert.equal(finish('Frame', black), black.frame);
@@ -132,4 +145,80 @@ test('frame finish inverts title only and project settings round-trip', () => {
   assert.equal(finish('Roads', black), defaults.road);
   assert.deepEqual(loadProject(JSON.stringify(config)), config);
   assert.throws(() => loadProject(JSON.stringify({ ...config, options: { ...black, resolution: 99999 } })));
+});
+
+test('designer maps laser groups independently of colour and preserves a shared canvas', () => {
+  const settings = plywoodSettings({ ...defaultSettings, width: 100, margin: 5 });
+  const lake = item(rect(25, 20, 20, 10)),
+    house = item(rect(10, 10, 5, 4));
+  house.fill = '#000000';
+  const drawing = {
+    width: 100,
+    height: 80,
+    warnings: [],
+    groups: {
+      'layer:water': [lake],
+      'layer:buildings': [house],
+      'layer:majorRoads': [
+        item(
+          [
+            [10, 10],
+            [30, 50],
+          ],
+          false,
+        ),
+      ],
+    },
+  };
+  const plan = compose(drawing, settings, initialConstruction);
+  assert.equal(plan.colors['Major roads'].op, 'Line engraving');
+  assert.equal(plan.colors.Buildings.op, 'Filled engraving');
+  assert.equal(plan.colors['Water areas'].op, 'Remove');
+  assert.match(plan.rim, /width="100mm" height="80mm"/);
+  const { areas } = reconstruct(plan.drawing, plan.colors);
+  assert.equal(area(areas.Frame), 1700);
+  assert.equal(area(areas.Land), 7800);
+  const raised = compose(drawing, settings, { rim: false, raised: { water: true } });
+  const model = reconstruct(raised.drawing, raised.colors);
+  assert.equal(area(model.areas.Roads), 200);
+  assert.equal(area(model.areas.Land), 8000);
+  assert.equal(raised.rim, undefined);
+});
+
+test('designer excludes open cuts and only drafts with available layers and matching stock', () => {
+  const bounds = [0, 0, 0.01, 0.01];
+  const snapshot = { bounds, settings: defaultSettings };
+  const settings = structuredClone(defaultSettings);
+  settings.layers[0].operation = 'cut';
+  assert.ok(canDraft(snapshot, bounds, settings));
+  const plan = compose(
+    {
+      width: 100,
+      height: 80,
+      warnings: [],
+      groups: {
+        'layer:majorRoads': [
+          item(
+            [
+              [10, 10],
+              [30, 50],
+              [30, 10],
+            ],
+            false,
+          ),
+        ],
+      },
+    },
+    settings,
+    initialConstruction,
+    true,
+  );
+  const model = reconstruct(plan.drawing, plan.colors);
+  assert.equal(area(model.areas.Land), 8000);
+  assert.match(model.warnings.join(), /open cuts excluded/);
+  assert.ok(!canDraft(snapshot, [0, 0, 0.02, 0.01], settings));
+  for (const patch of [{ width: 360 }, { margin: 7 }, { sourceId: 'another' }])
+    assert.ok(!canDraft(snapshot, bounds, { ...settings, ...patch }));
+  settings.layers.find((l) => l.id === 'parks').enabled = true;
+  assert.ok(!canDraft(snapshot, bounds, settings));
 });

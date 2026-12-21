@@ -5,7 +5,7 @@ self.onmessage = ({ data }) => {
   try {
     const progress = (message: string) => self.postMessage({ message });
     if (data.drawing) {
-      self.postMessage({ layout: reconstruct(data.drawing, data.colors, progress) });
+      self.postMessage({ layout: reconstruct(data.drawing, data.colors, progress, data.expectedParts) });
     } else {
       const solids: Record<string, ReturnType<typeof solid>> = {};
       for (const p of parts) {

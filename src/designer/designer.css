@@ -1,0 +1,226 @@
+.designer aside {
+  padding: 20px;
+  gap: 12px;
+}
+.designer h1 {
+  margin: 0;
+  font-size: 26px;
+}
+.designer h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.designer fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.designer footer {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+.designer footer button,
+.designer .panel .wide {
+  margin: 0;
+}
+.designer-location,
+.designer-tabs,
+.designer-source,
+.designer-build {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.designer-location,
+.designer-source {
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--label);
+}
+.designer-location span {
+  font-variant-numeric: tabular-nums;
+}
+.designer-surface {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--workspace);
+  padding: 18px 22px 30px;
+}
+.designer-tabs {
+  gap: 4px;
+  padding-bottom: 12px;
+}
+.designer-tabs button {
+  font-weight: 600;
+  background: var(--panel);
+  color: var(--label);
+  padding: 11px 15px;
+  border-radius: 8px;
+}
+.designer-tabs button[aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.designer-tabs span {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.designer-source {
+  padding: 10px 14px;
+  background: var(--panel);
+  border-radius: 8px;
+}
+.designer-source details {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.designer-source summary {
+  color: var(--accent);
+}
+.designer-source .download {
+  margin: 3px 0;
+}
+.designer-intro {
+  padding: clamp(28px, 10vh, 110px) 12px;
+  text-align: center;
+  background: radial-gradient(ellipse, var(--field), var(--soft));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.designer-intro h2 {
+  font-size: 26px;
+  letter-spacing: -0.7px;
+  margin-top: 12px;
+}
+.designer-intro p {
+  max-width: 390px;
+  margin: 12px auto 22px;
+  line-height: 1.65;
+}
+.designer-intro button {
+  margin: 5px;
+}
+.designer-paper {
+  position: relative;
+  height: calc(100dvh - var(--toolbar-height) - 155px);
+  min-height: 400px;
+  margin-top: 14px;
+}
+.designer-paper .laser-preview {
+  inset: 0;
+}
+.designer-build {
+  margin: 12px 0 6px;
+}
+.designer-build label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.designer-build select {
+  margin: 0;
+  padding: 8px;
+  width: auto;
+}
+.designer-build button {
+  font-size: 12px;
+  padding: 8px;
+}
+.designer .wood {
+  padding: 0;
+  min-height: 0;
+}
+.designer .wood-review {
+  grid-template-columns: minmax(0, 1fr) 290px;
+  gap: 12px;
+  margin-top: 12px;
+}
+.designer .wood-stage,
+.designer .wood-board {
+  top: 0;
+  padding: 12px;
+}
+.designer .wood-table {
+  max-height: 68vh;
+}
+.designer .wood-mount,
+.designer .wood-scroll {
+  height: clamp(300px, calc(100dvh - 425px), 74vh);
+}
+.designer .wood-tools {
+  gap: 5px;
+  margin: 0;
+}
+.designer .wood-tools button {
+  padding: 8px;
+  font-size: 12px;
+}
+.designer .wood-review h2 {
+  font-size: 16px;
+  margin: 14px 0 8px;
+}
+.designer .wood-review .wood-table h2:first-child {
+  margin-top: 0;
+}
+.designer .wood-review .wood-table .wood-tools {
+  margin-block: 8px;
+}
+@media (max-width: 1210px) {
+  .designer .wood-review {
+    display: flex;
+    flex-direction: column;
+  }
+  .designer .wood-stage,
+  .designer .wood-board {
+    position: static;
+    width: 100%;
+  }
+  .designer .wood-table {
+    max-height: none;
+  }
+}
+@media (max-width: 760px) {
+  main.designer {
+    height: auto;
+    flex-direction: column-reverse;
+  }
+  .designer aside {
+    min-height: 0;
+  }
+  .designer-surface {
+    width: 100%;
+    padding: 12px;
+    overflow: visible;
+  }
+  .designer-tabs button {
+    padding: 10px 7px;
+    font-size: 12px;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .designer-tabs span {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .designer-build label {
+    flex-wrap: wrap;
+  }
+  .designer-intro {
+    padding: 24px 12px;
+  }
+  .designer-paper {
+    height: 50vh;
+  }
+  .designer .wood-mount,
+  .designer .wood-scroll {
+    height: 44vh;
+  }
+}

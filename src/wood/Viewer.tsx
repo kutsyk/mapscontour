@@ -11,6 +11,7 @@ function setup(
   solids: Solids,
   project: Project,
   cameraState: (n: number[]) => void,
+  raisedLabel: string,
 ) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(32, 1, 0.01, 1e6);
@@ -21,6 +22,9 @@ function setup(
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const controls = new OrbitControls(camera, canvas);
   const model = assembly(d, solids);
+  const raised = model.group.getObjectByName('Roads');
+  if (raised) raised.name = raisedLabel;
+  const hasTop = !!(solids.Frame.top || solids.Roads.top);
   scene.add(model.group);
   const ambient = new T.HemisphereLight(0xfffaf3, 0xe3e7ed, 1.8),
     key = new T.DirectionalLight(0xfff4e3, 2);
@@ -75,7 +79,7 @@ function setup(
             : view === 'Isometric'
               ? [1, -1, 1]
               : [0, -0.8, 1.25];
-    const height = opts.base + opts.land + opts.top + opts.gap * 2;
+    const height = opts.base + opts.land + opts.gap + (hasTop ? opts.top + opts.gap : 0);
     const distance =
       view === 'Front' || view === 'Back'
         ? (Math.max(d.height, d.width / camera.aspect) * 0.54) / Math.tan((camera.fov * Math.PI) / 360) +
@@ -150,21 +154,25 @@ function setup(
 }
 
 type Props = {
+  draft?: boolean;
+  designer?: boolean;
   drawing: Drawing;
   solids: Solids;
   project: Project;
   set: (o: Partial<Options>) => void;
   camera: (v: number[]) => void;
 };
-export function Viewer({ drawing, solids, project, set, camera }: Props) {
+export function Viewer({ designer = false, draft = false, drawing, solids, project, set, camera }: Props) {
+  const raisedLabel = designer ? 'Raised pieces' : 'Roads';
   const mount = useRef<HTMLDivElement>(null),
     api = useRef<ReturnType<typeof setup> | undefined>(undefined);
   const [message, show] = useState(''),
     [working, busy] = useState(false);
   const o = project.options;
+  const hasTop = !!(solids.Frame.top || solids.Roads.top);
   useEffect(() => {
     try {
-      api.current = setup(mount.current!, drawing, solids, project, camera);
+      api.current = setup(mount.current!, drawing, solids, project, camera, raisedLabel);
     } catch (e) {
       show('Viewer unavailable. Check WebGL. ' + String(e));
     }
@@ -172,7 +180,7 @@ export function Viewer({ drawing, solids, project, set, camera }: Props) {
       api.current?.dispose();
       api.current = undefined;
     };
-  }, [drawing, solids]);
+  }, [drawing, solids, raisedLabel]);
   useEffect(() => {
     api.current?.update(project);
   }, [project]);
@@ -195,9 +203,9 @@ export function Viewer({ drawing, solids, project, set, camera }: Props) {
         <small>Orbit by dragging · Pan with right drag or two fingers · Scroll or pinch to zoom</small>
       </div>
       <div className="wood-table">
-        <h2>Assembly · {(o.base + o.land + o.top).toFixed(2)} mm</h2>
+        <h2>Assembly · {(o.base + o.land + (hasTop ? o.top : 0)).toFixed(2)} mm</h2>
         <div className="wood-tools">
-          {['Base', 'Land', 'Top'].map((n, i) => (
+          {['Base', 'Land', 'Top'].slice(0, hasTop ? 3 : 2).map((n, i) => (
             <label key={n}>
               <input
                 type="checkbox"
@@ -211,6 +219,25 @@ export function Viewer({ drawing, solids, project, set, camera }: Props) {
             {o.gap ? 'Assemble' : 'Explode'}
           </button>
         </div>
+        {designer && (
+          <div className="wood-fields">
+            {(['base', 'land', 'top'] as const).slice(0, hasTop ? 3 : 2).map((key) => (
+              <label key={key}>
+                {key} (mm)
+                <input
+                  type="number"
+                  step=".1"
+                  min=".1"
+                  max="100"
+                  value={o[key]}
+                  onChange={(e) => {
+                    if (e.target.validity.valid && +e.target.value > 0) set({ [key]: +e.target.value });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        )}
         <label>
           Layer gap · {o.gap.toFixed(1)} mm
           <input
@@ -232,7 +259,7 @@ export function Viewer({ drawing, solids, project, set, camera }: Props) {
         <div className="wood-fields">
           {(['wood', 'water', 'frame', 'road', 'burn', 'background'] as const).map((k) => (
             <label key={k}>
-              {k}
+              {k === 'road' ? raisedLabel : k}
               <input type="color" value={o[k]} onChange={(e) => set({ [k]: e.target.value })} />
             </label>
           ))}
@@ -290,7 +317,7 @@ export function Viewer({ drawing, solids, project, set, camera }: Props) {
           {['glb', 'gltf', 'png', 'webp'].map((f) => (
             <button
               key={f}
-              disabled={working}
+              disabled={working || draft}
               onClick={async () => {
                 busy(true);
                 show('Preparing ' + f + '…');

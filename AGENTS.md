@@ -2,9 +2,9 @@
 
 ## Project Structure and Module Organization
 
-MapsContour is a local workshop app for terrain STL and laser-map SVG exports.
+MapsContour has four workspaces for terrain STL, laser SVG, vegetation artwork and wooden map visualization. See the [development guide](docs/DEVELOPMENT.md) for the code map, runtime configuration, test commands and feature references.
 
-- `src/` contains the React and TypeScript UI, MapLibre selection tools, Three.js preview, and styles. Laser export UI and browser-side geometry live in `src/laser/`.
+- `src/` contains the React and TypeScript UI, MapLibre selection tools, Three.js preview, and styles. Laser export, botanical artwork and wooden map visualization live in `src/laser/`, `src/vegetation/` and `src/wood/`.
 - `server/` contains the Express API, local launcher, and laser export jobs. `shared/` holds JavaScript modules used across the app.
 - `worker/` contains Python elevation providers, metric grid logic, STL generation and validation, and large laser export processing.
 - `tests/` contains unit tests, an API smoke test, and a laser benchmark. `docs/` contains design notes. Local imports, caches, and generated exports live under the Git-ignored `data/` directory.
@@ -51,7 +51,7 @@ Run relevant automated tests for every implementation. Add regression tests for 
 
 ## Documentation
 
-Keep setup, workflows, and current limitations in `README.md`. Use `docs/` for durable architecture notes, implementation decisions, product requirements, and development progress. Update the relevant documentation alongside code changes and label planned work as such.
+Write `README.md` for workshop users. Keep setup, workflows, troubleshooting and practical limitations there. Put contributor commands and the code map in `docs/DEVELOPMENT.md`, feature internals in `docs/features/` and agent instructions in the relevant `AGENTS.md`. Use `docs/` for durable architecture notes, implementation decisions, product requirements, and development progress. Update the relevant documentation alongside code changes and label planned work as such.
 
 ## Definition of Done
 

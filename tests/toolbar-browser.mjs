@@ -26,6 +26,10 @@ try {
   assert.equal(await theme(), 'dark');
   await capture('terrain-dark');
   const selection = await page.locator('.measure').first().innerText();
+  await page.getByLabel('Sheet format').selectOption('A3');
+  await page.getByLabel('Sheet orientation').selectOption('landscape');
+  await page.getByRole('button',{name:'Set sheet area'}).click();
+  assert.match(await page.locator('.measure').first().innerText(),/0\.420 × 0\.297 km/);
   await toggle();
   assert.equal(await theme(), 'light');
   assert.equal(await page.locator('.measure').first().innerText(), selection);
@@ -45,8 +49,21 @@ try {
   assert.equal(await tab('Laser map SVG').getAttribute('aria-selected'), 'true');
   await toggle();
   await capture('laser-dark');
-  await tab('Vegetation Studio').click();
+  const labs = page.getByRole('button', { name: 'Labs', exact: true });
+  const back = page.getByRole('button', { name: 'Back to workshop' });
+  assert.equal(await tab('Vegetation Studio').count(), 0);
+  assert.equal(await page.getByRole('tab').count(), 3);
+  await labs.click();
+  assert.equal(await tab('Vegetation Studio').getAttribute('aria-selected'), 'true');
+  assert.equal(await tab('Laser map SVG').count(), 0);
+  await page.getByText('In development').waitFor();
   await capture('plants-dark');
+  await back.click();
+  assert.equal(await tab('Laser map SVG').getAttribute('aria-selected'), 'true');
+  await labs.click();
+  await page.getByRole('button', { name: 'Edit map selection' }).click();
+  assert.equal(await tab('Laser map SVG').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('.measure').first().innerText(), selection);
   await tab('Wooden Map 3D Studio').click();
   await page.locator('.wood input[accept=".svg"]').setInputFiles('tests/fixtures/wood.svg');
   await page.locator('.wood article').first().waitFor();
@@ -59,6 +76,15 @@ try {
     const overflow = await page.locator('.workshop-bar').evaluate((el) => el.scrollWidth - el.clientWidth);
     assert.equal(overflow, 0, 'Toolbar overflow at ' + width);
     if (width === 390) await capture('mobile-dark');
+    await labs.click();
+    assert.equal(
+      await page.locator('.workshop-bar').evaluate((el) => el.scrollWidth - el.clientWidth),
+      0,
+      'Labs overflow at ' + width,
+    );
+    if (width === 390) await capture('mobile-labs');
+    await back.click();
+    assert.equal(await tab('Wooden Map 3D Studio').getAttribute('aria-selected'), 'true');
   }
   await tab('Terrain STL').click();
   assert.equal(await tab('Terrain STL').getAttribute('aria-selected'), 'true');

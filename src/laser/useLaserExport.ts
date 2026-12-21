@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {defaultSettings,type Bounds,type Element,type LaserSettings,laserLayout} from './geometry';
 type Source={id:string;name:string;featureCount:number;bounds:Bounds;counts:Record<string,number>};
-type Result={svg:string;credits:Record<string,unknown>;width:number;height:number;pathCount:number;counts:Record<string,number>;warnings:string[];id:string;signature:string;files?:string[];bytes?:number;previewUrl?:string;previewSimplified?:boolean};
+type Result={snapshot:{bounds:Bounds;settings:LaserSettings};svg:string;credits:Record<string,unknown>;width:number;height:number;pathCount:number;counts:Record<string,number>;warnings:string[];id:string;signature:string;files?:string[];bytes?:number;previewUrl?:string;previewSimplified?:boolean};
 type Task={controller:AbortController;worker?:Worker;reject?:()=>void;jobId?:string};
 function initial():LaserSettings{
   try{const value=JSON.parse(localStorage.getItem('mapscontour-laser-settings')||'null');if(value&&Array.isArray(value.layers))return {...defaultSettings,...value,layers:defaultSettings.layers.map(layer=>({...layer,...value.layers.find((l:{id:string})=>l.id===layer.id)}))}}catch{}
@@ -80,18 +80,18 @@ export function useLaserExport(bounds:Bounds,enabled:boolean){
         // Only settings go to the API. Raw OSM, indexing and full SVG remain on local disk.
         const job=await jsonRequest('/jobs',{bounds,settings,sourceId:demo?'synthetic':settings.sourceId||'overpass'});
         const built=await poll(task,job.id);
-        setResult({...built,svg:'',signature,previewUrl:'/api/laser/preview/'+built.id});
+        setResult({...built,snapshot:{bounds,settings},svg:'',signature,previewUrl:'/api/laser/preview/'+built.id});
         setMessage(`Saved ${built.pathCount.toLocaleString()} full-detail paths. The bounded preview does not reduce export detail.`);
       }else{
         const credits={source:'Synthetic demonstration map — not real OSM data',attribution:'MapsContour synthetic demo',license:'Freely reusable generated example',fetchedAt:new Date().toISOString()};
-        const built=await new Promise<Omit<Result,'id'|'signature'>>((resolve,reject)=>{
+        const built=await new Promise<Omit<Result,'id'|'signature'|'snapshot'>>((resolve,reject)=>{
           task.reject=()=>reject(new DOMException('Cancelled','AbortError'));
           task.worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
           task.worker.onmessage=e=>{const v=e.data;if(v.error)reject(Error(v.error));else if(v.result)resolve(v.result);else{setProgress(v.progress);setMessage(v.message)}};
           task.worker.onerror=()=>reject(Error('SVG demonstration could not be generated.'));
           task.worker.postMessage({bounds,settings,elements:sampleFeatures(bounds),credits});
         });
-        signal.throwIfAborted();const files=await jsonRequest('/save',{svg:built.svg,credits:built.credits},signal);setResult({...built,id:files.id,signature});
+        signal.throwIfAborted();const files=await jsonRequest('/save',{svg:built.svg,credits:built.credits},signal);setResult({...built,id:files.id,signature,snapshot:{bounds,settings}});
       }
       setProgress(100);
     }catch(e){if(signal.aborted||(e instanceof Error&&e.name==='AbortError'))setMessage('Map export cancelled.');else setError(e instanceof Error?e.message:String(e))}

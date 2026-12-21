@@ -121,6 +121,7 @@ export function reconstruct(
   d: Drawing,
   colors: Record<string, Mapping>,
   progress = (s: string) => {},
+  expectedParts: readonly Part[] = parts,
 ): Layout {
   const warnings: string[] = [];
   const sets = Object.fromEntries(
@@ -171,7 +172,8 @@ export function reconstruct(
         : boundary;
     removed[part] = s.Remove.length ? clip.intersection(blank, combine(s.Remove)) : [];
     areas[part] = removed[part].length ? clip.difference(blank, removed[part]) : blank;
-    if (!areas[part].length) warnings.push(part + ' is empty. Check boundary and operation assignments.');
+    if (!areas[part].length && expectedParts.includes(part))
+      warnings.push(part + ' is empty. Check boundary and operation assignments.');
   }
   if (areas.Roads.length && areas.Frame.length) {
     const overlap = clip.intersection(areas.Roads, areas.Frame);
@@ -184,6 +186,56 @@ export function reconstruct(
 }
 
 export type Solid = { positions: Float32Array; top: number; back: number; area: number };
+// Earcut can bridge several aligned holes with one long edge. Subdivide only
+// unmatched triangle edges, using existing vertices strictly inside the segment.
+// This preserves the cut coordinates and winding without snapping nearby roads.
+function splitAlignedEdges(
+  faces: number[][],
+  points: Vector2[],
+  ids: number[],
+  unmatched: Set<number>,
+): number[][] {
+  const count = points.length;
+  const endpoints = new Set<number>();
+  for (const edge of unmatched) {
+    endpoints.add(Math.floor(edge / count));
+    endpoints.add(edge % count);
+  }
+
+  const result: number[][] = [];
+  for (const face of faces) {
+    let pieces = [face];
+    for (let i = 0; i < 3; i++) {
+      const start = face[i],
+        end = face[(i + 1) % 3];
+      if (!unmatched.has(ids[start] * count + ids[end])) continue;
+      const a = points[start],
+        b = points[end];
+      const dx = b.x - a.x,
+        dy = b.y - a.y;
+      const axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      const between = [...endpoints].filter((index) => {
+        const p = points[index];
+        return (p[axis] - a[axis]) * (p[axis] - b[axis]) < 0 && dx * (p.y - a.y) === dy * (p.x - a.x);
+      });
+      if (!between.length) continue;
+      between.sort((u, v) => (points[u][axis] - points[v][axis]) * (b[axis] - a[axis]));
+      // A previous split on another edge may have changed the opposite vertex.
+      const owner = pieces.findIndex((t) => t.includes(start) && t.includes(end));
+      if (owner < 0) throw Error('Could not locate triangle edge during subdivision.');
+      const [triangle] = pieces.splice(owner, 1);
+      const opposite = triangle[(triangle.indexOf(start) + 2) % 3];
+      let previous = start;
+      for (const next of [...between, end]) {
+        pieces.push([previous, next, opposite]);
+        previous = next;
+      }
+    }
+    for (const piece of pieces) result.push(piece);
+  }
+  return result;
+}
+
 export function solid(area: Area, w: number, h: number): Solid {
   const front: number[] = [],
     back: number[] = [],
@@ -199,7 +251,7 @@ export function solid(area: Area, w: number, h: number): Solid {
     );
     if (rings.some((r) => r.length < 3))
       throw Error('Contour below float precision. Remove microscopic cuts.');
-    const faces = ShapeUtils.triangulateShape(rings[0], rings.slice(1));
+    let faces = ShapeUtils.triangulateShape(rings[0], rings.slice(1));
     const points = rings.flat();
     // A cap must match every side-wall segment, including the edges of holes.
     const unmatched = new Set<number>();
@@ -215,16 +267,45 @@ export function solid(area: Area, w: number, h: number): Solid {
       const reverse = b * points.length + a;
       if (!unmatched.delete(reverse)) unmatched.add(a * points.length + b);
     };
-    let sum = 0;
-    for (const [a, b, c] of faces) {
+    const triangleArea = ([a, b, c]: number[]) => {
       const A = points[a],
         B = points[b],
         C = points[c];
-      const ar = ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)) / 2;
-      if (!ar) continue;
-      connect(a, b);
-      connect(b, c);
-      connect(c, a);
+      return ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)) / 2;
+    };
+    const checkEdges = () => {
+      unmatched.clear();
+      for (const [a, b, c] of faces) {
+        connect(a, b);
+        connect(b, c);
+        connect(c, a);
+      }
+      let offset = 0;
+      for (const ring of rings) {
+        for (let i = 0; i < ring.length; i++) {
+          connect(offset + i, offset + ((i + 1) % ring.length));
+        }
+        offset += ring.length;
+      }
+    };
+    faces = faces.filter((face) => triangleArea(face) !== 0);
+    checkEdges();
+    if (unmatched.size) {
+      faces = splitAlignedEdges(faces, points, ids, unmatched);
+      checkEdges();
+      if (unmatched.size)
+        throw Error(
+          'Triangulation left unmatched edges. Check for touching holes or duplicate points and adjust precision.',
+        );
+    }
+    let sum = 0;
+    for (const face of faces) {
+      const [a, b, c] = face;
+      const A = points[a],
+        B = points[b],
+        C = points[c];
+      const ar = triangleArea(face);
+      if (ar <= 0) throw Error('Invalid triangle orientation. Check overlapping cuts.');
       sum += ar;
       front.push(A.x, A.y, 1, B.x, B.y, 1, C.x, C.y, 1);
       back.push(C.x, C.y, 0, B.x, B.y, 0, A.x, A.y, 0);
@@ -233,20 +314,13 @@ export function solid(area: Area, w: number, h: number): Solid {
     if (!faces.length || Math.abs(sum - expected) > Math.max(1e-5, expected * 1e-5, w * h * 1e-7))
       throw Error('Triangulation area mismatch. Check touching holes or reduce curve tolerance.');
     total += sum;
-    let offset = 0;
     for (const ring of rings) {
       for (let i = 0; i < ring.length; i++) {
-        connect(offset + i, offset + ((i + 1) % ring.length));
         const a = ring[i],
           b = ring[(i + 1) % ring.length];
         sides.push(a.x, a.y, 0, a.x, a.y, 1, b.x, b.y, 1, a.x, a.y, 0, b.x, b.y, 1, b.x, b.y, 0);
       }
-      offset += ring.length;
     }
-    if (unmatched.size)
-      throw Error(
-        'Triangulation left unmatched edges. Check for touching holes or duplicate points and adjust precision.',
-      );
   }
   const positions = new Float32Array(front.length + back.length + sides.length);
   positions.set(front);

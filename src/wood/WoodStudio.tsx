@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { analyze, type Drawing } from './svg';
+import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { analyze, maxSvgBytes, type Drawing } from './svg';
 import {
   defaults,
   standard,
@@ -28,6 +28,10 @@ export default function WoodStudio({ active }: { active: boolean }) {
   const [stage, go] = useState(0),
     [busy, progress] = useState(''),
     [error, fail] = useState('');
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    if (!active) setDragging(false);
+  }, [active]);
   const [filename, name] = useState('');
   const raw = useRef(''),
     cancel = useRef(() => {}),
@@ -49,7 +53,7 @@ export default function WoodStudio({ active }: { active: boolean }) {
     progress('Reading SVG…');
     fail('');
     try {
-      if (file && file.size > 64 * 1024 * 1024) throw Error('Split the SVG into files under 64 MiB.');
+      if (file && file.size > maxSvgBytes) throw Error('Split the SVG into files under 64 MiB.');
       const text = file ? await file.text() : raw.current;
       const tol = config?.options.tolerance ?? tolerance;
       controller.signal.throwIfAborted();
@@ -78,6 +82,25 @@ export default function WoodStudio({ active }: { active: boolean }) {
       if (!controller.signal.aborted) progress('');
     }
   }
+  function dragOver(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+    setDragging(!busy);
+  }
+
+  function drop(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const files = event.dataTransfer.files;
+    if (files.length !== 1 || !/\.svg$/i.test(files[0].name)) {
+      fail('Drop one SVG file at a time. Use Load JSON for saved project settings.');
+      return;
+    }
+    void read(files[0]);
+  }
+
   function build(mesh: boolean) {
     if (!drawing || !project) return;
     if (mesh ? solids : layout) {
@@ -163,7 +186,22 @@ export default function WoodStudio({ active }: { active: boolean }) {
       .map(([c]) => c);
   const ignored = p && Object.keys(p.colors).filter((c) => p.colors[c].op === 'Ignore');
   return (
-    <section className="wood">
+    <section
+      className="wood"
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={drop}
+    >
+      {dragging && (
+        <div className="wood-drop" role="status">
+          <strong>
+            {drawing ? 'Drop SVG to replace the current design' : 'Drop SVG to open your design'}
+          </strong>
+        </div>
+      )}
       <div className="wood-tools">
         <div className="wood-heading">
           <div className="eyebrow">WOODEN MAP 3D STUDIO</div>
@@ -232,10 +270,7 @@ export default function WoodStudio({ active }: { active: boolean }) {
             <i />
           </div>
           <h1>Build a wooden map</h1>
-          <p>
-            Upload an SVG to assign cuts and engravings, check each layer and render your model. Your artwork
-            stays in this browser.
-          </p>
+          <p>Drag an SVG here or choose Upload SVG to get started. Your artwork stays in this browser.</p>
           <b>01 · Map colours　 02 · Check layers　 03 · Finish & export</b>
         </div>
       )}
@@ -347,8 +382,7 @@ export default function WoodStudio({ active }: { active: boolean }) {
               key={stage}
               drawing={drawing}
               project={p}
-              layout={stage === 1 ? layout : undefined}
-              change={change}
+              {...(stage === 1 && layout ? { layout } : { change })}
             />
           )}
         </fieldset>

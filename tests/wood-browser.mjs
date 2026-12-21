@@ -20,9 +20,37 @@ try {
   await page.goto('http://127.0.0.1:5173');
   await page.getByRole('tab', { name: 'Wooden Map 3D Studio' }).click();
   const fixture = path.resolve('tests/fixtures/wood.svg');
-  await upload(fixture);
+  const svg = await readFile(fixture, 'utf8');
+  async function drop(target, names, contents = svg) {
+    const dataTransfer = await page.evaluateHandle(
+      ({ names, contents }) => {
+        const transfer = new DataTransfer();
+        for (const name of names) transfer.items.add(new File([contents], name));
+        return transfer;
+      },
+      { names, contents },
+    );
+    const destination = page.locator(target);
+    await destination.dispatchEvent('dragenter', { dataTransfer });
+    await destination.dispatchEvent('dragover', { dataTransfer });
+    await page.locator('.wood-drop').waitFor();
+    await destination.dispatchEvent('drop', { dataTransfer });
+    await page.locator('.wood-drop').waitFor({ state: 'hidden' });
+    await dataTransfer.dispose();
+  }
+  await drop('.wood-empty', ['design.SVG']);
   await page.locator('.wood article').first().waitFor();
   assert.equal(await page.locator('.wood article').count(), 9);
+  for (const names of [['design.txt'], ['one.svg', 'two.svg']]) {
+    await drop('.wood-scroll canvas', names);
+    assert.match(await page.locator('.wood [role=alert]').innerText(), /Drop one SVG/);
+  }
+  await drop('.wood-scroll canvas', ['broken.svg'], '<svg>');
+  await page.getByText(/Invalid SVG XML/).waitFor();
+  assert.equal(await page.locator('.wood-heading h2').innerText(), 'design.SVG');
+  assert.equal(await page.locator('.wood article').count(), 9);
+  await upload(fixture);
+  await page.getByText('wood.svg', { exact: true }).waitFor();
   const analysis = await page.evaluate(
     async (raw) => {
       const { analyze } = await import('/src/wood/svg.ts');
@@ -89,6 +117,9 @@ try {
   await click('Isometric');
   const png = await download('PNG');
   assert.equal(Math.max(png.readUInt32BE(16), png.readUInt32BE(20)), 2048);
+  await drop('.wood-mount canvas', ['replacement.svg']);
+  await page.getByText('replacement.svg', { exact: true }).waitFor();
+  assert.equal(await page.locator('.wood article').count(), 9);
   if (process.env.WOOD_NY_SVG) {
     await upload(process.env.WOOD_NY_SVG);
     const water = page.locator('.wood article').filter({ hasText: '#0000FF' });

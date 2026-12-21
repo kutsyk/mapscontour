@@ -11,6 +11,7 @@ export type Drawing = {
   groups: Record<string, Item[]>;
   warnings: string[];
 };
+export const maxSvgBytes = 64 * 1024 * 1024;
 const units: Record<string, number> = {
   mm: 1,
   cm: 10,
@@ -70,6 +71,7 @@ export async function analyze(
   tolerance: number,
   signal: AbortSignal,
   progress: (s: string) => void,
+  grouping: 'paint' | 'laser-layer' = 'paint',
 ): Promise<Drawing> {
   if (/<!DOCTYPE|<!ENTITY/i.test(raw))
     throw Error('Remove the SVG document type and entity declarations first.');
@@ -164,7 +166,7 @@ export async function analyze(
     'fill-opacity',
   ];
   const shapes: string[] = [],
-    metadata: { matrix: DOMMatrix; style: Record<string, string> }[] = [];
+    metadata: { layer?: string; matrix: DOMMatrix; style: Record<string, string> }[] = [];
   let visited = 0,
     vertices = 0;
   async function pause() {
@@ -179,7 +181,7 @@ export async function analyze(
       '<svg xmlns="http://www.w3.org/2000/svg" fill="none">' + shapes.join('') + '</svg>',
     ).paths;
     for (const path of paths) {
-      const { matrix, style } = metadata[Number(path.userData!.node.getAttribute('data-index'))];
+      const { matrix, style, layer } = metadata[Number(path.userData!.node.getAttribute('data-index'))];
       const fill =
         Number(style['fill-opacity']) === 0
           ? undefined
@@ -211,7 +213,13 @@ export async function analyze(
         if (closed && points.length > 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-8) points.pop();
         item.paths.push({ points, closed });
       }
-      if (item.paths.length) for (const c of new Set([stroke, fill])) if (c) (groups[c] ??= []).push(item);
+      if (!item.paths.length) continue;
+      if (grouping === 'laser-layer') {
+        if (!layer) throw Error('Missing layer ID in the laser export.');
+        (groups['layer:' + layer] ??= []).push(item);
+      } else {
+        for (const c of new Set([stroke, fill])) if (c) (groups[c] ??= []).push(item);
+      }
     }
     shapes.length = metadata.length = 0;
   }
@@ -296,7 +304,8 @@ export async function analyze(
         attrs.push(key + '="' + v + '"');
       }
       shapes.push('<' + tag + ' data-index="' + metadata.length + '" ' + attrs.join(' ') + '/>');
-      metadata.push({ style, matrix });
+      const layer = grouping === 'laser-layer' ? el.closest('g[id]')?.id : undefined;
+      metadata.push({ style, matrix, layer });
     } else warnings.add('Skipped unsupported element <' + tag + '>. Convert artwork to paths.');
   }
   await walk(root, base, { fill: 'black', stroke: 'none', color: 'black' }, 0);
