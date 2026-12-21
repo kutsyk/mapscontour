@@ -6,6 +6,7 @@ MapsContour is a single-user workshop app for turning a map selection into terra
 | --- | --- | --- |
 | [Terrain STL](#terrain-stl) | Use the sample mountain or import a GeoTIFF | One or more binary STL files and settings with credits |
 | [Laser map SVG](#laser-map-svg) | Run the synthetic demo or import an OSM extract | Combined and per-layer SVGs where available, settings with credits and an optional vegetation print |
+| [Wooden Map 3D Studio](#wooden-map-3d-studio) | Upload a laser SVG | Layer previews, GLB/glTF, PNG/WebP and project JSON |
 | [Vegetation Studio](#vegetation-studio) | Choose **Test shape** | Transparent SVG or PNG |
 
 [Setup](#setup-and-launch) · [Local files and privacy](#local-files-and-privacy) · [Project structure](#project-structure) · [Development checks](#development-and-checks)
@@ -96,6 +97,15 @@ Frame an area in the map, open **Vegetation Studio**, and click **Load Parks / g
 
 Use **Test shape** for offline geometry fixtures and custom sheet sizes. Compare templates, inspect individual symbols and download transparent SVG or PNG. The birch preview surface and selection outline stay in the preview. PNG export supports 150, 300 and 600 DPI within the raster size limit.
 
+## Wooden Map 3D Studio
+
+1. Open **Wooden Map 3D Studio → Upload SVG**. Try [the small workshop fixture](tests/fixtures/wood.svg) or choose a laser design. Check canvas size and units. A boundary inside the drawing can produce a smaller physical footprint.
+2. In **Map colours**, select a swatch to highlight its paths. Review the MapsContour preset, change the layer and operation for each colour, and set sheet thicknesses. **Remove** cuts holes. **Retain** keeps enclosed wooden pieces. Choose **Save preset** to reuse the current assignments in this browser.
+3. Review any open cuts. Leave ambiguous cuts excluded unless you approve straight closure or a join along the frame opening. **Check layers** shows the base, land, frame, roads, combined top and assembly. Inspect the cutouts and engraving positions.
+4. Choose **Generate 3D**. Orbit, zoom, explode the stack or change the frame finish. Use **Front**, **Back** or **Isometric** to compose an image. Export visible parts as GLB/glTF or the camera view as PNG/WebP. **Save JSON** stores configuration. To restore it, upload the same SVG and choose **Load JSON**. The project file excludes the artwork.
+
+The SVG stays in browser memory until replacement or reload. The studio supports vector shapes and solid paints. Convert text to paths and expand masks, complex styles, nested viewports and effects before importing. Very large files or high-resolution textures can exceed browser memory. The studio simulates engraving with textures. It does not generate toolpaths. See the [construction rules, limits and verification procedure](docs/features/WOODEN_MAP.md).
+
 ## Local files and privacy
 
 - `data/laser-sources/` holds local map extracts and indexes. `data/cache/laser/` stores Overpass results and `data/laser/` holds laser exports.
@@ -146,6 +156,7 @@ Optional basemap/search terms and coverage:
 | `src/main.tsx`, `src/RectangleEditor.ts`, `src/selection.ts` | React workspace, MapLibre interactions and selection bounds |
 | `src/Terrain.tsx`, `src/preview.worker.ts`, `src/previewGeometry.ts` | Three.js display and browser preview geometry |
 | `src/laser/` | Layer controls, job requests, preview, downloads and browser demo geometry |
+| `src/wood/` | SVG import, colour mapping, polygon worker, layer previews, Three.js rendering and model export |
 | `src/vegetation/` | Studio, map areas, fixtures, templates, symbol placement and SVG/PNG export |
 | `server/launch.mjs`, `server/index.mjs` | Local startup, Express API, terrain imports and job lifecycle |
 | `server/laser.mjs`, `server/laser-jobs.mjs` | Feature requests, SVG persistence, extract imports and background jobs |

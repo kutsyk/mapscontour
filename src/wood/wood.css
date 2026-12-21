@@ -1,0 +1,245 @@
+.wood {
+  padding: 18px 3vw 44px;
+  max-width: 1800px;
+  margin: auto;
+  color: #254645;
+}
+.wood h2 {
+  margin: 5px 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.wood .eyebrow {
+  margin: 0;
+}
+.wood fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.wood-tools,
+.wood-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.wood-heading {
+  margin-right: auto;
+  min-width: 0;
+}
+.wood button,
+.wood .wood-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #d5dcd5;
+  padding: 9px 13px;
+  border-radius: 6px;
+  color: #294a49;
+  font-weight: 600;
+  margin: 0;
+}
+.wood button:disabled {
+  opacity: 0.45;
+}
+.wood button:hover,
+.wood .picked,
+.wood .wood-upload {
+  background: #264e4f;
+  color: white;
+}
+.wood button i {
+  height: 15px;
+  width: 15px;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+}
+.wood label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin: 6px 0;
+  text-transform: capitalize;
+}
+.wood input,
+.wood select {
+  margin: 0;
+  width: auto;
+  max-width: 100%;
+  padding: 6px;
+  min-width: 0;
+}
+.wood input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: #305857;
+}
+.wood input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.wood-upload:focus-within {
+  outline: 2px solid orange;
+}
+.wood input[type='number'] {
+  width: 76px;
+}
+.wood input[type='range'] {
+  max-width: 150px;
+  accent-color: #325b57;
+}
+.wood input[type='color'] {
+  height: 32px;
+  width: 100%;
+  padding: 2px;
+}
+.wood-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  align-items: start;
+}
+.wood-fields label {
+  align-items: stretch;
+  flex-direction: column;
+}
+.wood-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr);
+  gap: 22px;
+  margin-top: 18px;
+}
+.wood-board,
+.wood-stage,
+.wood-table,
+.wood-empty {
+  border: 1px solid #dbe1da;
+  border-radius: 12px;
+  background: #fff;
+  padding: 16px;
+  min-width: 0;
+}
+.wood-stage,
+.wood-board {
+  position: sticky;
+  top: 10px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wood-stage:fullscreen {
+  height: 100vh;
+}
+.wood-mount,
+.wood-scroll {
+  height: 60vh;
+  overflow: auto;
+  background: #edece7;
+  border-radius: 8px;
+  flex: auto;
+}
+.wood-mount canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.wood-scroll canvas {
+  display: block;
+  margin: auto;
+  background: white;
+}
+.wood-table {
+  max-height: 76vh;
+  overflow: auto;
+}
+.wood article {
+  border-top: 1px solid #deded5;
+  padding: 6px 10px;
+}
+.wood article.chosen {
+  background: #edf4ee;
+}
+.wood .wood-row {
+  width: 100%;
+  margin: 5px 0;
+}
+.wood-empty {
+  text-align: center;
+  padding: 10vh 15px;
+  background: radial-gradient(ellipse, #fff, #eeeee6);
+  margin-top: 24px;
+}
+.wood-empty p {
+  max-width: 410px;
+  margin: 16px auto 28px;
+}
+.wood-stack {
+  height: 165px;
+  position: relative;
+  width: 210px;
+  margin: auto;
+}
+.wood-stack i {
+  position: absolute;
+  inset: 0 10px 45px;
+  background: #386f89;
+  transform: rotateX(58deg) rotateZ(-34deg);
+  border-radius: 8px;
+  box-shadow:
+    -5px 7px #996b41,
+    0 24px 30px #43332335;
+  top: 60px;
+  height: 110px;
+}
+.wood-stack i:nth-child(2) {
+  top: 26px;
+  background: #dfbd8e;
+}
+.wood-stack i:last-child {
+  top: -8px;
+  background: linear-gradient(45deg, transparent 45%, #eacfa4 45% 50%, transparent 50%);
+  border: 12px solid #eacfa4;
+}
+@media (max-width: 850px) {
+  .wood-review {
+    display: flex;
+    flex-direction: column;
+  }
+  .wood-board,
+  .wood-stage {
+    width: 100%;
+    position: static;
+  }
+  .wood-mount,
+  .wood-scroll {
+    height: 43vh;
+  }
+  .wood-table {
+    max-height: none;
+  }
+  .wood .wood-tools {
+    gap: 5px;
+  }
+  .wood button,
+  .wood .wood-upload {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .wood select {
+    max-width: 170px;
+  }
+  .wood-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .wood-fields > * {
+    min-width: 0;
+  }
+}
