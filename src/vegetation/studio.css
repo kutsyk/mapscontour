@@ -1,5 +1,5 @@
 .vegetation-studio aside {
-  background: #fcfcf8;
+  background: var(--panel);
 }
 
 .vegetation-studio .panel {
@@ -11,7 +11,7 @@
   min-width: 0;
   overflow: auto;
   padding: 24px clamp(16px, 4vw, 64px);
-  background: #e9ede4;
+  background: var(--workspace);
 }
 
 .studio-toolbar,
@@ -45,15 +45,15 @@
 
 .studio-design {
   min-width: 0;
-  background: #fbfcf7;
-  border: 1px solid #d1dbca;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 12px;
 }
 
 .studio-sheet {
   max-height: 58vh;
-  background: #eef0e9;
+  background: var(--paper-surround);
   overflow: auto;
   border: 1px solid #66533124;
   border-radius: 3px;
@@ -93,7 +93,7 @@
 
 .studio-caption small,
 .studio-status {
-  color: #52685c;
+  color: var(--label);
 }
 
 .vegetation-studio .presets,
@@ -131,9 +131,9 @@
 .studio-map-area {
   margin: 10px 0 16px;
   padding: 12px;
-  border: 1px solid #d1dbca;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #f2f5ec;
+  background: var(--soft);
 }
 
 .studio-map-area > div {
@@ -161,7 +161,7 @@
 
 .studio-area-frame {
   fill: none;
-  stroke: #52685c;
+  stroke: var(--label);
   stroke-dasharray: 4px 3px;
 }
 

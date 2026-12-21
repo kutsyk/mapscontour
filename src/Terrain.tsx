@@ -4,10 +4,10 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import type {PreviewBuffers} from './previewGeometry';
 
 type ElevationPreview={grid:number[][];min:number;max:number;groundWidth:number};
-type Props={preview:ElevationPreview|null;width:number;length:number;base:number;relief:number;viewToken:number;top:boolean};
+type Props={theme:'light'|'dark';preview:ElevationPreview|null;width:number;length:number;base:number;relief:number;viewToken:number;top:boolean};
 type Settings=Pick<Props,'width'|'length'|'base'|'relief'>;
 type SceneState={
-  root:THREE.Group;surface:THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
+  scene:THREE.Scene;root:THREE.Group;surface:THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
   walls:THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;stock:THREE.Mesh;
   worker:Worker;requestRender:()=>void;fit:()=>void;apply:(settings:Settings)=>void;
   data:{groundWidth:number;range:number}|null;settings:Settings;ready:boolean;
@@ -28,7 +28,7 @@ function updateGeometry(geometry:THREE.BufferGeometry,positions:Float32Array,nor
   geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry;
 }
 
-export function Terrain({preview,width,length,base,relief,viewToken,top}:Props){
+export function Terrain({theme,preview,width,length,base,relief,viewToken,top}:Props){
   const host=useRef<HTMLDivElement>(null),runtime=useRef<SceneState|null>(null),requestId=useRef(0);
   const latest=useRef({width,length,base,relief,top});latest.current={width,length,base,relief,top};
   const [rebuilding,setRebuilding]=useState(false),[error,setError]=useState(''),[triangles,setTriangles]=useState(0);
@@ -67,7 +67,7 @@ export function Terrain({preview,width,length,base,relief,viewToken,top}:Props){
     };
     controls.addEventListener('change',requestRender);
     const worker=new Worker(new URL('./preview.worker.ts',import.meta.url),{type:'module'});
-    const state:SceneState={root,surface,walls,stock,worker,requestRender,data:null,settings:latest.current,ready:false,
+    const state:SceneState={scene,root,surface,walls,stock,worker,requestRender,data:null,settings:latest.current,ready:false,
       apply(settings){
         state.settings=settings;if(!state.data||!state.ready)return;
         const height=state.data.range*settings.width/state.data.groundWidth*settings.relief;
@@ -136,6 +136,12 @@ export function Terrain({preview,width,length,base,relief,viewToken,top}:Props){
   },[preview]);
 
   // Reset/top-view only move the camera. They do not touch elevation buffers or materials.
+  useEffect(()=>{
+    const state=runtime.current;
+    if(!state)return;
+    state.scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--terrain-backdrop').trim());
+    state.requestRender();
+  },[theme]);
   useEffect(()=>{runtime.current?.fit()},[viewToken,top]);
   return <div className="terrain wood-preview">
     <div className="terrain-stage" ref={host}/>

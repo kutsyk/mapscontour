@@ -11,6 +11,8 @@ MapsContour is a single-user workshop app for turning a map selection into terra
 
 [Setup](#setup-and-launch) · [Local files and privacy](#local-files-and-privacy) · [Project structure](#project-structure) · [Development checks](#development-and-checks)
 
+Use the top toolbar to switch workspaces. With a tool focused, the arrow keys move between tools and Home or End jumps to the first or last tool. The sun or moon button switches between light and dark mode. The workshop follows your system appearance until you choose a mode, then remembers it in this browser. The theme leaves artwork colours and product render backgrounds unchanged.
+
 ## Setup and launch
 
 Use Node.js 22.12+ (or 20.19+) and Python 3.9+; Python 3.11/3.12 is recommended for readily available geospatial wheels.

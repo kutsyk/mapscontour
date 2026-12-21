@@ -2,7 +2,7 @@
   padding: 18px 3vw 44px;
   max-width: 1800px;
   margin: auto;
-  color: #254645;
+  color: var(--ink);
 }
 .wood h2 {
   margin: 5px 0;
@@ -36,11 +36,11 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  background: #fff;
-  border: 1px solid #d5dcd5;
+  background: var(--field);
+  border: 1px solid var(--line);
   padding: 9px 13px;
   border-radius: 6px;
-  color: #294a49;
+  color: var(--ink);
   font-weight: 600;
   margin: 0;
 }
@@ -50,8 +50,8 @@
 .wood button:hover,
 .wood .picked,
 .wood .wood-upload {
-  background: #264e4f;
-  color: white;
+  background: var(--solid);
+  color: var(--on-solid);
 }
 .wood button i {
   height: 15px;
@@ -78,7 +78,7 @@
 .wood input[type='checkbox'] {
   width: 15px;
   height: 15px;
-  accent-color: #305857;
+  accent-color: var(--accent);
 }
 .wood input[type='file'] {
   position: absolute;
@@ -94,7 +94,7 @@
 }
 .wood input[type='range'] {
   max-width: 150px;
-  accent-color: #325b57;
+  accent-color: var(--accent);
 }
 .wood input[type='color'] {
   height: 32px;
@@ -120,9 +120,9 @@
 .wood-stage,
 .wood-table,
 .wood-empty {
-  border: 1px solid #dbe1da;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--field);
   padding: 16px;
   min-width: 0;
 }
@@ -142,7 +142,7 @@
 .wood-scroll {
   height: 60vh;
   overflow: auto;
-  background: #edece7;
+  background: var(--paper-surround);
   border-radius: 8px;
   flex: auto;
 }
@@ -161,11 +161,11 @@
   overflow: auto;
 }
 .wood article {
-  border-top: 1px solid #deded5;
+  border-top: 1px solid var(--line);
   padding: 6px 10px;
 }
 .wood article.chosen {
-  background: #edf4ee;
+  background: var(--soft);
 }
 .wood .wood-row {
   width: 100%;
@@ -174,7 +174,7 @@
 .wood-empty {
   text-align: center;
   padding: 10vh 15px;
-  background: radial-gradient(ellipse, #fff, #eeeee6);
+  background: radial-gradient(ellipse, var(--field), var(--soft));
   margin-top: 24px;
 }
 .wood-empty p {
