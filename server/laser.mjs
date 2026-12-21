@@ -77,7 +77,7 @@ export function registerLaserRoutes(app,root){
     }catch(e){next(e)}
   });
   router.get('/exports/:id/files/:file',(req,res)=>{
-    if(!/^[0-9a-f-]{36}$/.test(req.params.id)||!['map.svg','preview.svg','settings-credits.json',...['majorRoads','minorRoads','buildings','water','waterLines','parks','airports','railways'].map(l=>'layer-'+l+'.svg')].includes(req.params.file))return res.sendStatus(404);
+    if(!/^[0-9a-f-]{36}$/.test(req.params.id)||!['map.svg','preview.svg','settings-credits.json','vegetation-print.svg',...['majorRoads','minorRoads','buildings','water','waterLines','parks','airports','railways'].map(l=>'layer-'+l+'.svg')].includes(req.params.file))return res.sendStatus(404);
     res.download(path.join(outputs,req.params.id,req.params.file));
   });
   app.use('/api/laser',router);

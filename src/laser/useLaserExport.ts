@@ -75,10 +75,10 @@ export function useLaserExport(bounds:Bounds,enabled:boolean){
     const signal=task.controller.signal;
     try{
       laserLayout(bounds,settings.width,settings.margin);
-      if(!settings.layers.some(l=>l.enabled))throw Error('Choose at least one map layer.');
-      if(!demo){
+      if(!settings.vegetation?.enabled&&!settings.layers.some(l=>l.enabled))throw Error('Choose at least one map layer.');
+      if(!demo||settings.vegetation?.enabled){
         // Only settings go to the API. Raw OSM, indexing and full SVG remain on local disk.
-        const job=await jsonRequest('/jobs',{bounds,settings,sourceId:settings.sourceId||'overpass'});
+        const job=await jsonRequest('/jobs',{bounds,settings,sourceId:demo?'synthetic':settings.sourceId||'overpass'});
         const built=await poll(task,job.id);
         setResult({...built,svg:'',signature,previewUrl:'/api/laser/preview/'+built.id});
         setMessage(`Saved ${built.pathCount.toLocaleString()} full-detail paths. The bounded preview does not reduce export detail.`);

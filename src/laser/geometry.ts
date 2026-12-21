@@ -3,7 +3,21 @@ import type {Pair,Ring,MultiPolygon} from 'polygon-clipping';
 export type Bounds=[number,number,number,number];
 export type LayerName='majorRoads'|'minorRoads'|'water'|'waterLines'|'parks'|'buildings'|'airports'|'railways';
 export type Layer={id:LayerName;name:string;enabled:boolean;color:string;operation:'cut'|'score'|'engrave';stroke:number};
-export type LaserSettings={sourceId?:string;width:number;margin:number;units:'mm'|'in';frame:boolean;layers:Layer[];roadColors:Record<string,string>};
+export const vegetationModes = {
+  style: ['organic', 'silhouette', 'outline', 'stippled', 'monochrome'],
+  distribution: ['template', 'uniform', 'even', 'clusters', 'dense', 'rows', 'noise'],
+  boundary: ['template', 'clip', 'inside', 'margin'],
+  forest: ['mixed', 'deciduous', 'coniferous'],
+} as const;
+type VegetationModes = {[Key in keyof typeof vegetationModes]: (typeof vegetationModes)[Key][number]};
+export type VegetationSettings = VegetationModes & {
+  enabled: boolean; seed: number; density: number; margin: number; spacing: number; rotation: number; tint: boolean;
+};
+export const defaultVegetation: VegetationSettings = {
+  enabled: false, seed: 1, style: 'organic', distribution: 'template', boundary: 'template',
+  density: 1, margin: .6, spacing: 4, rotation: 0, forest: 'mixed', tint: false,
+};
+export type LaserSettings={sourceId?:string;width:number;margin:number;units:'mm'|'in';frame:boolean;layers:Layer[];roadColors:Record<string,string>;vegetation?:VegetationSettings};
 export type Coordinate={lon:number;lat:number};
 export type Element={type:string;id:number;tags?:Record<string,string>;geometry?:Coordinate[];members?:{type:string;ref:number;role:string;geometry?:Coordinate[]}[]};
 export const defaultLayers:Layer[]=[
@@ -78,16 +92,33 @@ export function clipLine(points:Pair[],box:[number,number,number,number]):Pair[]
   flush();return lines;
 }
 function path(points:Pair[],closed=false){return points.map((p,i)=>`${i?'L':'M'}${number(p[0])},${number(p[1])}`).join('')+(closed?'Z':'')}
+export function projectWay(geometry:Coordinate[]|undefined,project:(coordinate:Coordinate)=>Pair):Ring{
+  if(!geometry||geometry.length<2||geometry.some(p=>!p||!Number.isFinite(p.lon)||!Number.isFinite(p.lat)||Math.abs(p.lat)>85||Math.abs(p.lon)>180))throw Error('Invalid geometry');
+  return geometry.map(project);
+}
+
+export function projectArea(element:Element,project:(coordinate:Coordinate)=>Pair):MultiPolygon{
+  if(element.type==='way'){
+    const ring=projectWay(element.geometry,project);
+    if(element.tags?.area==='no'||ring.length<4||!equal(ring[0],ring[ring.length-1]))throw Error('Unclosed area way');
+    return [[ring]];
+  }
+  if(element.type!=='relation'||element.tags?.type!=='multipolygon')throw Error('Expected a multipolygon relation');
+  const members=(element.members||[]).filter(member=>member.type==='way');
+  const outer=joinRings(members.filter(member=>member.role!=='inner').map(member=>projectWay(member.geometry,project)));
+  const inner=joinRings(members.filter(member=>member.role==='inner').map(member=>projectWay(member.geometry,project)));
+  if(!outer.length)throw Error('Missing outer ring');
+  const areas=clipping.union(outer.map(ring=>[ring]));
+  return inner.length?clipping.difference(areas,inner.map(ring=>[ring])):areas;
+}
+
 export function buildLaserSVG({bounds,settings,elements,credits,onProgress=()=>{}}:{bounds:Bounds;settings:LaserSettings;elements:Element[];credits:Record<string,unknown>;onProgress?:(n:number,message:string)=>void}){
   const layout=laserLayout(bounds,settings.width,settings.margin),{width,height,margin}=layout;
   const box:[number,number,number,number]=[margin,margin,width-margin,height-margin];
   const clip:Ring=[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]],[box[0],box[1]]];
   const notes=new Map<string,number>(),seen=new Set<string>(),counts:Record<string,number>={},groups:string[]=[];
   const note=(s:string)=>notes.set(s,(notes.get(s)||0)+1);
-  const coords=(g:Coordinate[]|undefined):Ring=>{
-    if(!g||g.length<2||g.some(p=>!p||!Number.isFinite(p.lon)||!Number.isFinite(p.lat)||Math.abs(p.lat)>85||Math.abs(p.lon)>180))throw Error('Invalid geometry');
-    return g.map(layout.project);
-  };
+  const coords=(geometry:Coordinate[]|undefined)=>projectWay(geometry,layout.project);
   let paths=0;
   for(const [li,layer] of settings.layers.entries()){
     if(!layer.enabled)continue;
@@ -113,11 +144,7 @@ export function buildLaserSVG({bounds,settings,elements,credits,onProgress=()=>{
       if(e.tags?.type!=='multipolygon'){note('Non-multipolygon relations skipped');continue}
       try{
         const relevant=(e.members||[]).filter(m=>m.type==='way');
-        const outer=joinRings(relevant.filter(m=>m.role!=='inner').map(m=>coords(m.geometry)));
-        const inner=joinRings(relevant.filter(m=>m.role==='inner').map(m=>coords(m.geometry)));
-        if(!outer.length)throw Error('Missing outer ring');
-        const areas=clipping.union(outer.map(r=>[r]));
-        const polygon=inner.length?clipping.difference(areas,inner.map(r=>[r])):areas;
+        const polygon=projectArea(e,layout.project);
         if(emit(e,true,polygon,undefined))for(const m of relevant)members.add(m.ref);
       }catch{note('Incomplete or invalid multipolygons skipped')}
     }

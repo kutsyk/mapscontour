@@ -68,6 +68,24 @@ try{
   const layerDownload=await fetch(base+'/laser/exports/'+diskMap.id+'/files/layer-majorRoads.svg');assert.equal(layerDownload.status,200);
   assert.match(await layerDownload.text(),/width="250mm"/);
   console.log('Large-map API passed: streamed import, disk index, source catalogue, background export, bounded preview and individual layer download.');
+  const printJob=await post('/laser/jobs',{bounds:[0,0,.01,.01],sourceId:'synthetic',
+    settings:{...defaultSettings,width:95,vegetation:{enabled:true,seed:7,style:'silhouette'}}});
+  const printed=await waitMap(printJob.id);
+  const getSvg=async file=>{
+    const response=await fetch(base+'/laser/exports/'+printed.id+'/files/'+file);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-disposition'),/attachment/);
+    return response.text();
+  };
+  const [ink,combined,overlay]=await Promise.all(['vegetation-print.svg','map.svg','preview.svg'].map(getSvg));
+  const canvas=/width="[^"]+" height="[^"]+" viewBox="[^"]+"/;
+  assert.equal(ink.match(canvas)[0],combined.match(canvas)[0]);
+  assert.match(ink,/data-operation="print"/);
+  assert.match(ink,/data-category="treeRow"/);
+  assert.doesNotMatch(combined,/data-operation="print"/);
+  assert.match(overlay,/data-operation="print"/);
+  assert(printed.counts.vegetation>0);
+  console.log('Vegetation API passed: synthetic generation, print attachment, shared canvas and composite preview.');
   if(process.argv.includes('--laser-online')){
     try{
       const r=await fetch(base+'/laser/features',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bounds:[2.294,48.8575,2.296,48.859],layers:['buildings','parks']}),signal:AbortSignal.timeout(40000)});

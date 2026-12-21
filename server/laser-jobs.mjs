@@ -2,14 +2,32 @@ import multer from 'multer';
 import {spawn} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import {createWriteStream,existsSync} from 'node:fs';
-import {mkdir,readFile,readdir,rename,unlink,stat,statfs} from 'node:fs/promises';
+import {mkdir,readFile,readdir,rename,unlink,stat,statfs,writeFile} from 'node:fs/promises';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
-import {buildLaserQuery} from '../shared/laser-query.mjs';
+import {buildLaserQuery,validateLaserRequest} from '../shared/laser-query.mjs';
 const PUBLIC_OVERPASS='https://overpass-api.de/api/interpreter';
 const uuid=/^[a-f0-9-]{36}$/;
+function demoMap([w,s,e,n]){
+  const point=(x,y)=>({lon:w+(e-w)*x,lat:s+(n-s)*y});
+  const way=(id,tags,coords)=>({type:'way',id,tags,geometry:coords.map(([x,y])=>point(x,y))});
+  const park=way(1,{leisure:'park'},[[.04,.12],[.32,.09],[.48,.30],[.35,.52],[.42,.74],[.14,.83],[.04,.12]]);
+  const forest=way(2,{natural:'wood',leaf_type:'mixed'},[[.48,.27],[.77,.08],[1.07,.24],[1.02,.55],[.68,.61],[.48,.27]]);
+  const meadow=way(3,{landuse:'meadow'},[[.54,.65],[.93,.57],[.94,.88],[.68,.94],[.54,.65]]);
+  const hole=way(4,{},[[.16,.35],[.28,.28],[.31,.44],[.23,.51],[.16,.35]]);
+  return {elements:[
+    {type:'relation',id:1,tags:{type:'multipolygon',...park.tags},members:[
+      {type:'way',ref:1,role:'outer',geometry:park.geometry},{type:'way',ref:4,role:'inner',geometry:hole.geometry}]},
+    park,forest,meadow,
+    way(5,{highway:'primary'},[[0,.56],[.32,.57],[.55,.48],[.83,.72],[1,.69]]),
+    way(6,{natural:'water'},[[.73,.27],[.89,.29],[.88,.42],[.74,.43],[.73,.27]]),
+    way(7,{natural:'tree_row'},[[.47,.8],[.54,.86],[.64,.89]]),
+    {type:'node',id:8,tags:{natural:'tree'},...point(.42,.59)}
+  ]};
+}
+
 export function registerLaserJobs(router,root){
   const sources=path.join(root,'laser-sources'),cache=path.join(root,'cache','laser'),outputs=path.join(root,'laser');
   const jobs=new Map();let active=null;
@@ -89,7 +107,10 @@ export function registerLaserJobs(router,root){
       const {bounds,settings,sourceId='overpass'}=req.body;
       if(!settings||!Array.isArray(settings.layers))throw Error('Missing map settings.');
       let query,source;
-      if(sourceId==='overpass')query=buildLaserQuery(bounds,settings.layers.filter(l=>l.enabled).map(l=>l.id),{large:endpoint!==PUBLIC_OVERPASS});
+      const layers=settings.layers.filter(l=>l.enabled).map(l=>l.id);
+      if(settings.vegetation?.enabled===true)layers.push('vegetation');
+      if(sourceId==='overpass')query=buildLaserQuery(bounds,layers,{large:endpoint!==PUBLIC_OVERPASS});
+      else if(sourceId==='synthetic')validateLaserRequest(bounds,layers,{large:true});
       else{
         if(!uuid.test(sourceId))throw Error('Choose a valid local map source.');
         source=JSON.parse(await readFile(path.join(sources,sourceId+'.json'),'utf8'));
@@ -100,10 +121,24 @@ export function registerLaserJobs(router,root){
         if(sourceId==='overpass'){
           const downloaded=await download(job,query);raw=downloaded.file;database=downloaded.database;
           credits={source:'OpenStreetMap contributors',attribution:'© OpenStreetMap contributors',license:'ODbL 1.0',licenseUrl:'https://www.openstreetmap.org/copyright',endpoint,fetchedAt:(await stat(raw)).mtime.toISOString(),cached:downloaded.cached};
-        }else{database=path.join(sources,sourceId+'.sqlite');credits=source}
+        }else if(sourceId==='synthetic'){
+          raw=path.join(output,'synthetic.json');database=path.join(output,'synthetic.sqlite');
+          await writeFile(raw,JSON.stringify(demoMap(bounds)));
+          credits={source:'Synthetic demonstration map',attribution:'MapsContour synthetic demo',license:'Freely reusable generated example'};
+        }else{
+          database=path.join(sources,sourceId+'.sqlite');credits=source;
+          if(layers.includes('vegetation')&&source.indexVersion!==2){
+            database=path.join(sources,sourceId+'.v2.sqlite');
+            if(!existsSync(database)){
+              const original=(await readdir(sources)).find(name=>['.pbf','.osm','.json.input'].some(ext=>name===sourceId+ext));
+              if(!original)throw Error('Reimport the original OSM extract to add vegetation indexing.');
+              raw=path.join(sources,original);
+            }
+          }
+        }
         job.controller.signal.throwIfAborted();
         let result;
-        try{result=await worker(job,{action:'export',path:raw,database,output,bounds,settings,source:credits})}
+        try{result=await worker(job,{action:'export',path:raw,database,output,bounds,settings,source:credits,allowEmpty:sourceId==='overpass'})}
         catch(e){if(sourceId==='overpass'&&!existsSync(database)&&!job.controller.signal.aborted)await unlink(raw).catch(()=>{});throw e}
         return {...result,id};
       });res.json({id:job.id});

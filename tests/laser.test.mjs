@@ -64,3 +64,16 @@ test('Overpass selection, bounds guards and query keys exclude display settings'
  assert.throws(()=>buildLaserQuery(bounds,['invalid-layer']),/supported/);
  assert.throws(()=>validateOverpass({elements:[],remark:'timeout'}),/incomplete/);
 });
+
+test('vegetation query requests all area classes, mapped trees and rows without duplicate park or water selectors',()=>{
+  const area=[0,0,.01,.01];
+  const query=buildLaserQuery(area,['vegetation','parks','water']);
+  for(const tag of ['park','forest','wood','grass','grassland','meadow','garden','orchard','wetland','scrub','golf_course','village_green','heath']){
+    assert.match(query,new RegExp(`\\b${tag}\\b`));
+  }
+  assert.match(query,/node\["natural"="tree"\]/);
+  assert.match(query,/way\["natural"="tree_row"\]/);
+  assert.equal([...query.matchAll(/way\["natural"="water"\]/g)].length,1);
+  assert.doesNotMatch(query,/"leisure"="park"/);
+  assert.equal(query,buildLaserQuery(area,['water','parks','vegetation','vegetation']));
+});

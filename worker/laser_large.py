@@ -6,11 +6,14 @@ from xml.sax.saxutils import escape
 import ijson
 import numpy as np
 from ijson.common import ObjectBuilder
-from shapely.geometry import Polygon,LineString,MultiPolygon,shape,box
+from shapely.geometry import Polygon,LineString,MultiPolygon,Point,shape,box
 from shapely.ops import unary_union,transform
-from shapely import normalize,get_num_coordinates
+from shapely import STRtree, normalize,get_num_coordinates
+from shapely.errors import GEOSException
+from vegetation import Options, artwork, category, polygonal
 
-LAYERS=('majorRoads','minorRoads','buildings','water','waterLines','parks','airports','railways')
+LAYERS=('majorRoads','minorRoads','buildings','water','waterLines','parks','airports','railways','vegetation')
+INDEX_VERSION=2
 R=6378137.0
 
 def emit(**v):print(json.dumps(v),flush=True)
@@ -25,7 +28,8 @@ def matches(tags,layer):
         'waterLines':w in ('river','stream','canal'),
         'parks':tags.get('leisure')=='park' or tags.get('landuse') in ('grass','recreation_ground'),
         'airports':tags.get('aeroway') in ('runway','taxiway','apron','terminal','hangar','helipad'),
-        'railways':tags.get('railway')=='rail'
+        'railways':tags.get('railway')=='rail',
+        'vegetation':category(tags) is not None
     }.get(layer,False)
 
 def json_items(filename,meta):
@@ -58,9 +62,12 @@ def as_element(record,sequence):
         return dict(type='relation',id=ident,tags={**tags,'type':'multipolygon'},geojson=geometry)
     if kind=='MultiLineString':
         return dict(type='way',id=ident,tags=tags,geojson=geometry)
+    if kind=='Point':return dict(type='node',id=ident,tags=tags,lon=coords[0],lat=coords[1])
     return dict(type='node',id=ident)
 
 def coordinates(record):
+    if record.get("type")=="node" and "lon" in record and "lat" in record:
+        yield float(record["lon"]),float(record["lat"])
     if record.get('geojson'):
         def flatten(v):
             if len(v)>=2 and isinstance(v[0],(int,float)):yield float(v[0]),float(v[1])
@@ -74,7 +81,7 @@ def coordinates(record):
 def connect(filename):
     db=sqlite3.connect(filename);db.execute('PRAGMA cache_size=-32768');db.execute('PRAGMA temp_store=FILE');return db
 
-def ingest(filename,database,source,notify=emit):
+def ingest(filename,database,source,notify=emit,allow_empty=False):
     temp=database+'.partial';pathlib.Path(temp).unlink(missing_ok=True)
     db=connect(temp)
     db.executescript('''CREATE TABLE elements(rowid INTEGER PRIMARY KEY,type TEXT,id INTEGER,data TEXT,UNIQUE(type,id));
@@ -83,19 +90,19 @@ def ingest(filename,database,source,notify=emit):
     CREATE INDEX layer_lookup ON layers(layer,rowid);
     CREATE TABLE metadata(data TEXT);CREATE TABLE relation_members(relation_id INTEGER,way_id INTEGER);
     CREATE INDEX relation_lookup ON relation_members(relation_id);''')
-    meta={**source,'indexedAt':now(),'counts':{},'invalidRecords':0};counts=Counter();bounds=[180,90,-180,-90];processed=0;last=time.monotonic()
+    meta={**source,'indexedAt':now(),'counts':{},'invalidRecords':0,'indexVersion':INDEX_VERSION};counts=Counter();bounds=[180,90,-180,-90];processed=0;last=time.monotonic()
     size=max(1,os.path.getsize(filename))
     def add(record,position=0):
         nonlocal processed,last
         processed+=1
         try:
             e=as_element(record,processed);tags=e.get('tags') or {};selected=[l for l in LAYERS if matches(tags,l)]
-            if selected and e.get('type') in ('way','relation'):
+            if selected and e.get('type') in ('way','relation','node'):
                 lowx,lowy,highx,highy=180,90,-180,-90;points=0
                 for lon,lat in coordinates(e):
                     if not math.isfinite(lon+lat) or abs(lat)>90 or abs(lon)>180:raise ValueError('invalid coordinate')
                     lowx=min(lowx,lon);lowy=min(lowy,lat);highx=max(highx,lon);highy=max(highy,lat);points+=1
-                if points<2:raise ValueError('missing geometry')
+                if points<(1 if e['type']=='node' else 2):raise ValueError('missing geometry')
                 cursor=db.execute('INSERT OR IGNORE INTO elements(type,id,data) VALUES(?,?,?)',(e['type'],int(e['id']),json.dumps(e,separators=(',',':'))))
                 if cursor.rowcount:
                     rowid=cursor.lastrowid;db.execute('INSERT INTO spatial VALUES(?,?,?,?,?)',(rowid,lowx,highx,lowy,highy))
@@ -118,6 +125,10 @@ def ingest(filename,database,source,notify=emit):
             notify(progress=2,message='Reading OSM relation membership…');Relations().apply_file(filename);db.commit()
             factory=osmium.geom.GeoJSONFactory()
             class Handler(osmium.SimpleHandler):
+                def node(self,n):
+                    tags=dict(n.tags)
+                    if category(tags)=='tree' and n.location.valid():
+                        add(dict(type='node',id=n.id,tags=tags,lon=n.lon,lat=n.lat))
                 def way(self,w):
                     tags=dict(w.tags)
                     if not any(matches(tags,l) for l in LAYERS):return
@@ -139,7 +150,7 @@ def ingest(filename,database,source,notify=emit):
         else:
             for record,position in json_items(filename,meta):add(record,position)
         count=db.execute('SELECT count(*) FROM elements').fetchone()[0]
-        if not count:raise ValueError('No supported OSM features with usable geometry were found. Include geometry (Overpass: out body geom).')
+        if not count and not allow_empty:raise ValueError('No supported OSM features with usable geometry were found. Include geometry (Overpass: out body geom).')
         meta.update(featureCount=count,counts=dict(counts),bounds=bounds,recordsRead=processed)
         db.execute('INSERT INTO metadata VALUES(?)',(json.dumps(meta),));db.commit();db.close();os.replace(temp,database)
         return meta
@@ -166,6 +177,7 @@ def join_rings(parts):
     return rings
 
 def feature_geometry(e,layer):
+    if e['type']=='node':return Point(e['lon'],e['lat']),False
     if e.get('geojson'):
         geom=shape(e['geojson']);return geom,geom.geom_type in ('Polygon','MultiPolygon')
     if e['type']=='relation':
@@ -174,11 +186,17 @@ def feature_geometry(e,layer):
         outer=join_rings([[(p['lon'],p['lat']) for p in m.get('geometry',[])] for m in members if m.get('role')!='inner'])
         inner=join_rings([[(p['lon'],p['lat']) for p in m.get('geometry',[])] for m in members if m.get('role')=='inner'])
         if not outer:raise ValueError('missing outer rings')
-        geom=unary_union([Polygon(r) for r in outer])
-        if inner:geom=geom.difference(unary_union([Polygon(r) for r in inner]))
+        shells=[Polygon(r) for r in outer]
+        holes=[[] for _ in shells]
+        for ring in inner:
+            hole=Polygon(ring)
+            owners=[i for i,shell in enumerate(shells) if shell.covers(hole)]
+            if not owners:raise ValueError('inner ring without an outer shell')
+            holes[min(owners,key=lambda i:shells[i].area)].append(ring)
+        geom=unary_union([Polygon(r,holes[i]) for i,r in enumerate(outer)])
         return geom,True
     points=[(p['lon'],p['lat']) for p in e.get('geometry',[])];closed=len(points)>=4 and points[0]==points[-1]
-    area=layer in ('buildings','water','parks') or (layer=='airports' and closed and e.get('tags',{}).get('area')!='no')
+    area=layer in ('buildings','water','parks') or (layer=='airports' and closed and e.get('tags',{}).get('area')!='no') or (layer=='vegetation' and category(e.get('tags',{}))!='treeRow')
     if area and not closed:raise ValueError('unclosed area')
     return (Polygon(points) if area else LineString(points)),area
 
@@ -209,19 +227,101 @@ def geometry_path(geom):
 QUERY='''SELECT e.rowid,e.data FROM elements e JOIN layers l ON l.rowid=e.rowid JOIN spatial s ON s.rowid=e.rowid
 WHERE l.layer=? AND s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? ORDER BY e.type,e.rowid'''
 
+def write_vegetation(db, out, preview, header, bounds, frame, project, options, warnings, notify):
+    water = []
+    for _, raw in db.execute(QUERY, ('water', bounds[2], bounds[0], bounds[3], bounds[1])):
+        try:
+            geom, is_area = feature_geometry(json.loads(raw), 'water')
+            if is_area and geom.is_valid:
+                water.append(polygonal(transform(project, geom).intersection(frame)))
+        except (ValueError, KeyError, TypeError, GEOSException):
+            warnings['Invalid water masks skipped'] += 1
+    printable = polygonal(frame.difference(unary_union(water))) if water else frame
+    areas, details, covered = [], [], set()
+    params = ('vegetation', bounds[2], bounds[0], bounds[3], bounds[1])
+    for _, raw in db.execute(QUERY, params):
+        e = json.loads(raw)
+        if e['type'] == 'way' and e['id'] in covered:
+            continue
+        tags = e.get('tags') or {}
+        kind = category(tags)
+        try:
+            geom, is_area = feature_geometry(e, 'vegetation')
+            expected = {
+                'tree': ('Point',), 'treeRow': ('LineString', 'MultiLineString')
+            }.get(kind, ('Polygon', 'MultiPolygon'))
+            if geom.geom_type not in expected or not geom.is_valid:
+                raise ValueError('invalid vegetation topology')
+            geom = transform(project, geom).intersection(frame)
+            if is_area:
+                geom = polygonal(geom.intersection(printable))
+            if geom.is_empty:
+                continue
+            record = (geom, kind, tags, e['type'], e['id'])
+            if is_area:
+                areas.append(record)
+            else:
+                details.append(record)
+            if is_area and e['type'] == 'relation':
+                covered.update(e.get('memberRefs', [m['ref'] for m in e.get('members', []) if m['type'] == 'way']))
+        except (ValueError, KeyError, TypeError, GEOSException):
+            warnings['Incomplete or invalid vegetation geometries skipped'] += 1
+
+    # Give discrete land-cover patches ownership before larger overlapping features.
+    areas.sort(key=lambda v: (v[0].area, v[3], v[4]))
+    details.sort(key=lambda v: (v[3], v[4]))
+    tree = STRtree([v[0] for v in areas])
+    filename = 'vegetation-print.svg'
+    group = '<g id="vegetation" data-operation="print" fill-rule="evenodd">'
+    path_count, preview_count, preview_points = 0, 0, 0
+    with (out / (filename + '.partial')).open('w') as part:
+        part.write(header + group)
+        preview.write(group)
+        for index, (geom, kind, tags, source_type, source_id) in enumerate(areas + details):
+            if index < len(areas):
+                overlaps = sorted(int(i) for i in tree.query(geom, predicate='intersects') if i < index)
+                if overlaps:
+                    geom = polygonal(geom.difference(unary_union([areas[i][0] for i in overlaps])))
+            identity = f'{source_type}-{source_id}'
+            if not geom.is_empty:
+                for mark, color in artwork(geom, kind, tags, identity, options, printable):
+                    text = f'<path data-osm="{identity}" data-category="{kind}" fill="{color}" d="{geometry_path(mark)}"/>'
+                    part.write(text)
+                    path_count += 1
+                    points = get_num_coordinates(mark)
+                    if preview_count < 1800 and preview_points + points <= 85000:
+                        preview.write(text)
+                        preview_count += 1
+                        preview_points += points
+            if index % 25 == 0:
+                notify(progress=5, message=f'Rendering botanical vectors: {path_count:,} paths')
+        part.write('</g></svg>')
+        preview.write('</g>')
+    os.replace(out / (filename + '.partial'), out / filename)
+    return filename, path_count, preview_count, preview_points
+
+
 def export(database,output,bounds,settings,notify=emit):
     out=pathlib.Path(output);out.mkdir(parents=True,exist_ok=True);db=connect(database)
     source=json.loads(db.execute('SELECT data FROM metadata').fetchone()[0])
     db.executescript('CREATE TEMP TABLE seen(hash BLOB PRIMARY KEY);CREATE TEMP TABLE covered(layer TEXT,id INTEGER,PRIMARY KEY(layer,id));')
     width=float(settings['width']);margin=float(settings['margin']);height,project=layout(bounds,width,margin);frame=box(margin,margin,width-margin,height-margin)
     enabled=[l for l in settings['layers'] if l.get('enabled')]
-    if not enabled:raise ValueError('Choose at least one layer')
+    vegetation=settings.get('vegetation') or {}
+    if not isinstance(vegetation,dict):raise ValueError('Invalid vegetation settings')
+    print_enabled=vegetation.get('enabled') is True
+    print_options=Options.from_settings(settings) if print_enabled else None
+    if not enabled and not print_enabled:raise ValueError('Choose at least one layer')
     args=lambda name:(name,bounds[2],bounds[0],bounds[3],bounds[1])
     total=sum(db.execute('SELECT count(*) FROM ('+QUERY+')',args(l['id'])).fetchone()[0] for l in enabled)
     header=f'<svg xmlns="http://www.w3.org/2000/svg" width="{fmt(width)}mm" height="{fmt(height)}mm" viewBox="0 0 {fmt(width)} {fmt(height)}"><title>MapsContour laser map</title><desc>'+escape(source.get('attribution','OpenStreetMap contributors')+' — '+source.get('licenseUrl',''))+'</desc>'
     manifest=[];counts={};warnings=Counter();paths=0;processed=0;preview_paths=0;preview_points=0;last=time.monotonic()
     full=open(out/'map.svg.partial','w');preview=open(out/'preview.svg.partial','w');full.write(header);preview.write(header)
     try:
+        if print_options:
+            filename,count,preview_paths,preview_points=write_vegetation(db,out,preview,header.replace('laser map','vegetation print'),bounds,frame,project,print_options,warnings,notify)
+            manifest.append(filename);counts['vegetation']=count;paths+=count
+            if not count:warnings['No vegetation artwork in the selected area']+=1
         for layer in enabled:
             name=layer['id'];operation=layer['operation'];color=layer['color'];stroke=float(layer['stroke'])
             if name not in LAYERS or operation not in ('cut','score','engrave') or not re.fullmatch('#[a-fA-F0-9]{6}',color) or not .01<=stroke<=5:raise ValueError('Invalid layer settings')
@@ -284,7 +384,10 @@ def run(req):
     if req['action']=='import':
         meta=ingest(req['path'],req['database'],req['source']);pathlib.Path(req['metadata']).write_text(json.dumps(meta));emit(result=meta)
     else:
-        if not pathlib.Path(req['database']).exists():ingest(req['path'],req['database'],req['source'],notify=lambda **v:emit(**{**v,'progress':v.get('progress',0)*.4}))
+        if not pathlib.Path(req['database']).exists():
+            data=req['settings'].get('vegetation') or {}
+            ingest(req['path'],req['database'],req['source'],notify=lambda **v:emit(**{**v,'progress':v.get('progress',0)*.4}),
+                   allow_empty=isinstance(data,dict) and data.get('enabled') is True and req.get('allowEmpty',False))
         emit(result=export(req['database'],req['output'],req['bounds'],req['settings'],notify=lambda **v:emit(**{**v,'progress':40+v.get('progress',0)*.6})))
 if __name__=='__main__':
     try:run(json.load(sys.stdin))

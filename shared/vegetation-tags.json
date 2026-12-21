@@ -1,0 +1,5 @@
+{
+  "leisure": {"park": "park", "garden": "garden", "golf_course": "openGrass"},
+  "landuse": {"forest": "forest", "grass": "grass", "meadow": "meadow", "orchard": "orchard", "village_green": "urbanGreen"},
+  "natural": {"wood": "woodland", "grassland": "grassland", "wetland": "wetland", "scrub": "shrubland", "heath": "heath", "tree": "tree", "tree_row": "treeRow"}
+}
