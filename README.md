@@ -70,8 +70,6 @@ Use the sun or moon button to switch themes. MapsContour remembers your choice. 
 
 The rectangle stays north-up. Keep it within ±80° latitude and on one side of the international date line.
 
-To start with a standard print sheet, choose **A1**, **A2**, **A3** or **A4**, select portrait or landscape, then click **Set sheet area**. The app centres the sheet on the current map location. Terrain STL uses the sheet shape at the model width you choose. Laser map SVG fits its configured output width to the area. You can still drag the rectangle to adjust it.
-
 ## Terrain STL
 
 1. In **Area**, keep the sample mountain for practice or choose **Mapterhorn** for online elevation. The sample is synthetic and covers only the demo area.

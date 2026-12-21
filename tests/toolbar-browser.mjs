@@ -26,10 +26,6 @@ try {
   assert.equal(await theme(), 'dark');
   await capture('terrain-dark');
   const selection = await page.locator('.measure').first().innerText();
-  await page.getByLabel('Sheet format').selectOption('A3');
-  await page.getByLabel('Sheet orientation').selectOption('landscape');
-  await page.getByRole('button',{name:'Set sheet area'}).click();
-  assert.match(await page.locator('.measure').first().innerText(),/0\.420 × 0\.297 km/);
   await toggle();
   assert.equal(await theme(), 'light');
   assert.equal(await page.locator('.measure').first().innerText(), selection);
